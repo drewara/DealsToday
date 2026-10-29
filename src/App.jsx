@@ -1,0 +1,578 @@
+
+import { useState } from "react";
+import {
+  Search,
+  Heart,
+  Sparkles,
+  ExternalLink,
+  RefreshCw,
+  ArrowUpDown,
+  Trophy,
+} from "lucide-react";
+import "./styles.css";
+
+export default function App() {
+  const [query, setQuery] = useState("");
+  const [deals, setDeals] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState([]);
+  const [sortByPrice, setSortByPrice] = useState(false);
+
+  const [aiComparison, setAiComparison] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+
+  async function searchDeals(searchText = query) {
+    const search = searchText.trim();
+
+    if (!search) {
+      setError("Enter a product to search for.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setAiError("");
+    setAiComparison(null);
+    setSortByPrice(false);
+
+    try {
+      const response = await fetch(
+        `http://localhost:3001/api/search?q=${encodeURIComponent(search)}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Product search failed.");
+      }
+
+      const results = Array.isArray(data.products)
+        ? data.products
+        : [];
+
+      setDeals(results);
+      setQuery(search);
+
+      if (results.length === 0) {
+        setError("No products were returned. Try another search.");
+      }
+    } catch (err) {
+      console.error("Product search error:", err);
+      setDeals([]);
+
+      setError(
+        err instanceof TypeError
+          ? "Could not connect to the backend. Make sure node server.mjs is running."
+          : err.message || "Could not load products."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function compareWithAI() {
+    if (deals.length === 0) {
+      setAiError("Search for products before comparing them.");
+      return;
+    }
+
+    setAiLoading(true);
+    setAiError("");
+    setAiComparison(null);
+
+    try {
+      const response = await fetch(
+        "http://localhost:3001/api/compare",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            query,
+            products: deals,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "AI comparison failed.");
+      }
+
+      setAiComparison(data);
+    } catch (err) {
+      console.error("AI comparison error:", err);
+
+      setAiError(
+        err instanceof TypeError
+          ? "Could not connect to the backend. Make sure node server.mjs is running."
+          : err.message || "Could not compare products."
+      );
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  function getTitle(product) {
+    return product.title || "Product listing";
+  }
+
+  function getPrice(product) {
+    return product.price || "Price unavailable";
+  }
+
+  function getNumericPrice(product) {
+    const match = String(product.price || "").match(
+      /\d[\d,]*(?:\.\d{1,2})?/
+    );
+
+    if (!match) return null;
+
+    const price = Number(match[0].replace(/,/g, ""));
+
+    return Number.isFinite(price) ? price : null;
+  }
+
+  function getStore(product) {
+    return product.store || "Retailer not specified";
+  }
+
+  function getLink(product) {
+    return product.link || "";
+  }
+
+  function getImage(product) {
+    return product.image || "";
+  }
+
+  function getProductId(product, index) {
+    return `${getTitle(product)}-${getStore(product)}-${index}`;
+  }
+
+  function toggleSaved(id) {
+    setSaved((previous) =>
+      previous.includes(id)
+        ? previous.filter((item) => item !== id)
+        : [...previous, id]
+    );
+  }
+
+  function showSavedDeals() {
+    const savedProducts = deals.filter((product, index) =>
+      saved.includes(getProductId(product, index))
+    );
+
+    if (savedProducts.length === 0) {
+      setError("No saved products are available in the current results.");
+      return;
+    }
+
+    setDeals(savedProducts);
+    setSortByPrice(false);
+    setAiComparison(null);
+    setAiError("");
+    setError("");
+  }
+
+  const pricedDeals = deals.filter(
+    (product) => getNumericPrice(product) !== null
+  );
+
+  const cheapestPrice =
+    pricedDeals.length > 0
+      ? Math.min(...pricedDeals.map(getNumericPrice))
+      : null;
+
+  const highestPrice =
+    pricedDeals.length > 0
+      ? Math.max(...pricedDeals.map(getNumericPrice))
+      : null;
+
+  const displayedDeals = [...deals].sort((a, b) => {
+    if (!sortByPrice) return 0;
+
+    const priceA = getNumericPrice(a);
+    const priceB = getNumericPrice(b);
+
+    if (priceA === null) return 1;
+    if (priceB === null) return -1;
+
+    return priceA - priceB;
+  });
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="#">
+          <span className="brand-mark">✳</span>
+          Deals<span className="brand-accent">Today</span>
+        </a>
+
+        <button className="saved-nav" onClick={showSavedDeals}>
+          <Heart size={17} />
+          Saved ({saved.length})
+        </button>
+      </header>
+
+      <main>
+        <section className="hero">
+          <div className="eyebrow">
+            SMARTER SHOPPING STARTS HERE
+          </div>
+
+          <h1>
+            Good finds.
+            <br />
+            <span>Better prices.</span>
+          </h1>
+
+          <p>
+            Compare products across retailers and find options
+            that fit your budget.
+          </p>
+
+          <form
+            className="search-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              searchDeals();
+            }}
+          >
+            <div className="search-box">
+              <Search size={20} />
+
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Try headphones under $100..."
+                aria-label="Search products"
+              />
+            </div>
+
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={loading}
+            >
+              {loading ? "Searching..." : "Find products"}
+            </button>
+          </form>
+
+          <div className="suggestions">
+            <span>Try:</span>
+
+            {[
+              "wireless headphones",
+              "laptop for school",
+              "gaming mouse",
+            ].map((suggestion) => (
+              <button
+                type="button"
+                key={suggestion}
+                onClick={() => {
+                  setQuery(suggestion);
+                  searchDeals(suggestion);
+                }}
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="deals-section">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">SEARCH RESULTS</div>
+              <h2>Products worth a look</h2>
+              <p>Listings and prices returned by Google Shopping.</p>
+            </div>
+
+            <Sparkles size={25} />
+          </div>
+
+          {loading && (
+            <p className="status-message">
+              <RefreshCw size={16} />
+              Searching products...
+            </p>
+          )}
+
+          {error && !loading && (
+            <div className="error-message">
+              <h3>We couldn't complete that search</h3>
+              <p>{error}</p>
+
+              <button
+                className="primary-button"
+                onClick={() => searchDeals()}
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && deals.length === 0 && (
+            <div className="empty-state">
+              <span>🛍️</span>
+              <h3>What are you looking for?</h3>
+              <p>
+                Search for a product above to compare available listings.
+              </p>
+            </div>
+          )}
+
+          {!loading && deals.length > 0 && (
+            <div className="comparison-panel">
+              <div className="comparison-title">
+                <div>
+                  <div className="eyebrow">PRICE COMPARISON</div>
+                  <h3>Find the lowest listed price</h3>
+                </div>
+
+                <Trophy size={23} />
+              </div>
+
+              <p>
+                {pricedDeals.length} of {deals.length} listings have a
+                readable price.
+              </p>
+
+              {cheapestPrice !== null && (
+                <div className="comparison-stats">
+                  <div className="comparison-stat">
+                    <span>Lowest listed price</span>
+                    <strong>${cheapestPrice.toFixed(2)}</strong>
+                  </div>
+
+                  <div className="comparison-stat">
+                    <span>Highest listed price</span>
+                    <strong>${highestPrice.toFixed(2)}</strong>
+                  </div>
+
+                  <div className="comparison-stat">
+                    <span>Price difference</span>
+                    <strong>
+                      ${(highestPrice - cheapestPrice).toFixed(2)}
+                    </strong>
+                  </div>
+                </div>
+              )}
+
+              <button
+                className="sort-button"
+                onClick={() =>
+                  setSortByPrice((previous) => !previous)
+                }
+              >
+                <ArrowUpDown size={16} />
+                {sortByPrice
+                  ? "Show original order"
+                  : "Sort by lowest price"}
+              </button>
+
+              <button
+                className="primary-button"
+                type="button"
+                onClick={compareWithAI}
+                disabled={aiLoading || loading}
+              >
+                <Sparkles size={16} />
+                {aiLoading
+                  ? "Analyzing products..."
+                  : "Compare with AI"}
+              </button>
+
+              <p className="comparison-note">
+                Listings may not represent identical products.
+                Check model details, shipping costs, and seller
+                information before purchasing.
+              </p>
+            </div>
+          )}
+
+          {aiLoading && (
+            <div className="comparison-panel">
+              <p className="status-message">
+                <RefreshCw size={16} />
+                AI is checking matching products and comparing prices...
+              </p>
+            </div>
+          )}
+
+          {aiError && (
+            <div className="error-message">
+              <h3>AI comparison unavailable</h3>
+              <p>{aiError}</p>
+            </div>
+          )}
+
+          {aiComparison && (
+            <section className="comparison-panel">
+              <div className="comparison-title">
+                <div>
+                  <div className="eyebrow">DEALSTODAY AI AGENT</div>
+                  <h3>AI price comparison</h3>
+                </div>
+
+                <Sparkles size={23} />
+              </div>
+
+              <p>{aiComparison.summary}</p>
+
+              {aiComparison.groups.length === 0 ? (
+                <p>
+                  The AI couldn't confidently match these listings.
+                  Try a more specific product search.
+                </p>
+              ) : (
+                aiComparison.groups.map((group, groupIndex) => {
+                  const bestProduct = deals[group.bestProductIndex];
+
+                  if (!bestProduct) return null;
+
+                  return (
+                    <div
+                      className="ai-result"
+                      key={`${group.productName}-${groupIndex}`}
+                    >
+                      <h4>{group.productName}</h4>
+
+                      <p>{group.reason}</p>
+
+                      <p>
+                        <strong>Best listed offer:</strong>{" "}
+                        {bestProduct.title}
+                      </p>
+
+                      <p>
+                        <strong>Price:</strong> {bestProduct.price}
+                      </p>
+
+                      <p>
+                        <strong>Store:</strong> {bestProduct.store}
+                      </p>
+
+                      {bestProduct.link && (
+                        <a
+                          className="view-deal"
+                          href={bestProduct.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Check best offer <ExternalLink size={15} />
+                        </a>
+                      )}
+
+                      <p className="comparison-note">
+                        Matched against {group.productIndices.length}{" "}
+                        listing(s). Confirm the exact model, condition,
+                        shipping, and seller details before purchasing.
+                      </p>
+                    </div>
+                  );
+                })
+              )}
+            </section>
+          )}
+
+          <div className="product-grid">
+            {displayedDeals.map((product) => {
+              const originalIndex = deals.indexOf(product);
+              const id = getProductId(product, originalIndex);
+              const link = getLink(product);
+              const image = getImage(product);
+              const numericPrice = getNumericPrice(product);
+
+              const isCheapest =
+                numericPrice !== null &&
+                numericPrice === cheapestPrice;
+
+              return (
+                <article className="product-card" key={id}>
+                  <div className="product-image">
+                    {image ? (
+                      <img
+                        src={image}
+                        alt={getTitle(product)}
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
+                      />
+                    ) : (
+                      <span>🛍️</span>
+                    )}
+
+                    {isCheapest && (
+                      <span className="lowest-price-badge">
+                        Lowest price
+                      </span>
+                    )}
+
+                    <button
+                      className="heart-button"
+                      aria-label={
+                        saved.includes(id)
+                          ? "Unsave product"
+                          : "Save product"
+                      }
+                      onClick={() => toggleSaved(id)}
+                    >
+                      <Heart
+                        size={19}
+                        fill={
+                          saved.includes(id) ? "currentColor" : "none"
+                        }
+                      />
+                    </button>
+                  </div>
+
+                  <div className="product-info">
+                    <div className="product-meta">Product</div>
+                    <h3>{getTitle(product)}</h3>
+                    <div className="price-line">{getPrice(product)}</div>
+                    <p>Retailer: {getStore(product)}</p>
+
+                    {isCheapest && (
+                      <p className="best-price-message">
+                        Lowest listed price in these results.
+                      </p>
+                    )}
+
+                    {product.rating != null && (
+                      <p>
+                        Rating: {product.rating}
+                        {product.reviews != null
+                          ? ` (${product.reviews} reviews)`
+                          : ""}
+                      </p>
+                    )}
+
+                    {link ? (
+                      <a
+                        className="view-deal"
+                        href={link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Check listing <ExternalLink size={15} />
+                      </a>
+                    ) : (
+                      <p className="missing-link">
+                        No retailer link was provided.
+                      </p>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
