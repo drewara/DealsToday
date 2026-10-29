@@ -39,7 +39,7 @@ export default function App() {
 
     try {
       const response = await fetch(
-        `http://localhost:3001/api/search?q=${encodeURIComponent(search)}`
+        `${import.meta.env.VITE_API_BASE_URL}/api/search?q=${encodeURIComponent(search)}`
       );
 
       const data = await response.json();
@@ -84,7 +84,7 @@ export default function App() {
 
     try {
       const response = await fetch(
-        "http://localhost:3001/api/compare",
+        `${import.meta.env.VITE_API_BASE_URL}/api/compare`,
         {
           method: "POST",
           headers: {
