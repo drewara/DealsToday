@@ -455,6 +455,61 @@ export default function App() {
 
               <p>{aiComparison.summary}</p>
 
+              <div className="agent-run-summary" aria-label="Agent run summary">
+                <div>
+                  <span>Processing time</span>
+                  <strong>{((aiComparison.duration || 0) / 1000).toFixed(1)}s</strong>
+                </div>
+                <div>
+                  <span>Revisions</span>
+                  <strong>{aiComparison.revisions ?? 0}</strong>
+                </div>
+                <div>
+                  <span>Agent status</span>
+                  <strong>{aiComparison.approved ? "Approved" : "Needs review"}</strong>
+                </div>
+              </div>
+
+              {Array.isArray(aiComparison.activity) && aiComparison.activity.length > 0 && (
+                <div className="agent-activity">
+                  <div className="agent-subheading">
+                    <span>Agent activity</span>
+                    <span>{aiComparison.activity.length} events</span>
+                  </div>
+                  <ol>
+                    {aiComparison.activity.map((event, eventIndex) => (
+                      <li key={`${event.agent}-${event.status}-${eventIndex}`}>
+                        <span className={`activity-dot ${event.status}`} />
+                        <div>
+                          <strong>{event.agent}</strong>
+                          <span>{event.message}</span>
+                        </div>
+                        <small>{event.status.replaceAll("_", " ")}</small>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              {aiComparison.critic && (
+                <div className="critic-feedback">
+                  <div className="agent-subheading">
+                    <span>Critic Agent feedback</span>
+                    <span className={aiComparison.critic.approved ? "approved-label" : "review-label"}>
+                      {aiComparison.critic.approved ? "Approved" : "Revision requested"}
+                    </span>
+                  </div>
+                  <p>{aiComparison.critic.summary}</p>
+                  {Array.isArray(aiComparison.critic.issues) && aiComparison.critic.issues.length > 0 && (
+                    <ul>
+                      {aiComparison.critic.issues.map((issue, issueIndex) => (
+                        <li key={`${issue}-${issueIndex}`}>{issue}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
               {aiComparison.groups.length === 0 ? (
                 <p>
                   The AI couldn't confidently match these listings.
