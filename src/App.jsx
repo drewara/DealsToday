@@ -29,6 +29,11 @@ export default function App() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
   const [liveProcessingMs, setLiveProcessingMs] = useState(0);
+  const [completedProcessingMs, setCompletedProcessingMs] = useState(0);
+  const [currentAgent, setCurrentAgent] = useState("Starting agents");
+  const [currentAgentMessage, setCurrentAgentMessage] = useState(
+    "Preparing the comparison workflow."
+  );
   const processingStartedAt = useRef(null);
 
   useEffect(() => {
@@ -106,10 +111,13 @@ export default function App() {
     setAiComparison(null);
     processingStartedAt.current = performance.now();
     setLiveProcessingMs(0);
+    setCompletedProcessingMs(0);
+    setCurrentAgent("Orchestrator");
+    setCurrentAgentMessage("Starting the multi-agent workflow.");
 
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_API_BASE_URL}/api/compare`,
+        `${import.meta.env.VITE_API_BASE_URL}/api/compare?stream=true`,
         {
           method: "POST",
           headers: {
@@ -122,13 +130,47 @@ export default function App() {
         }
       );
 
-      const data = await response.json();
-
       if (!response.ok) {
+        const data = await response.json();
         throw new Error(data.error || "AI comparison failed.");
       }
 
-      setAiComparison(data);
+      if (!response.body) {
+        throw new Error("The AI comparison stream was unavailable.");
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+
+        const events = buffer.split("\n\n");
+        buffer = events.pop() || "";
+
+        for (const eventText of events) {
+          const dataLine = eventText
+            .split("\n")
+            .find((line) => line.startsWith("data: "));
+
+          if (!dataLine) continue;
+
+          const event = JSON.parse(dataLine.slice(6));
+
+          if (event.type === "activity") {
+            setCurrentAgent(event.event.agent);
+            setCurrentAgentMessage(event.event.message);
+          } else if (event.type === "result") {
+            setAiComparison(event.result);
+          } else if (event.type === "error") {
+            throw new Error(event.error || "AI comparison failed.");
+          }
+        }
+
+        if (done) break;
+      }
     } catch (err) {
       console.error("AI comparison error:", err);
 
@@ -139,7 +181,9 @@ export default function App() {
       );
     } finally {
       if (processingStartedAt.current !== null) {
-        setLiveProcessingMs(performance.now() - processingStartedAt.current);
+        const elapsed = performance.now() - processingStartedAt.current;
+        setLiveProcessingMs(elapsed);
+        setCompletedProcessingMs(elapsed);
       }
       processingStartedAt.current = null;
       setAiLoading(false);
@@ -222,6 +266,11 @@ export default function App() {
 
     return priceA - priceB;
   });
+
+  const displayedProcessingMs =
+    Number(aiComparison?.duration) > 0
+      ? Number(aiComparison.duration)
+      : completedProcessingMs || liveProcessingMs;
 
   return (
     <div className="app-shell">
@@ -451,8 +500,8 @@ export default function App() {
               <div className="live-processing" aria-live="polite">
                 <span className="live-processing-dot" />
                 <div>
-                  <strong>Agents are working</strong>
-                  <span>Live processing time</span>
+                  <strong>{currentAgent} is working</strong>
+                  <span>{currentAgentMessage}</span>
                 </div>
                 <b>{(liveProcessingMs / 1000).toFixed(1)}s</b>
               </div>
@@ -486,7 +535,7 @@ export default function App() {
               <div className="agent-run-summary" aria-label="Agent run summary">
                 <div>
                   <span>Processing time</span>
-                  <strong>{((aiComparison.duration || 0) / 1000).toFixed(1)}s</strong>
+                  <strong>{(displayedProcessingMs / 1000).toFixed(1)}s</strong>
                 </div>
                 <div>
                   <span>Revisions</span>

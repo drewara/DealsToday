@@ -103,6 +103,7 @@ app.get("/api/search", async (req, res) => {
 
 app.post("/api/compare", async (req, res) => {
   const { query, products } = req.body || {};
+  const wantsStream = req.query.stream === "true";
 
   if (!process.env.GEMINI_API_KEY) {
     return res.status(500).json({
@@ -126,7 +127,20 @@ app.post("/api/compare", async (req, res) => {
     });
   }
 
+  const sendEvent = (payload) => {
+    if (wantsStream && !res.writableEnded) {
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    }
+  };
+
   try {
+    if (wantsStream) {
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.flushHeaders?.();
+    }
+
     console.log("\n========================================");
     console.log("DEALSTODAY MULTI-AGENT SYSTEM");
     console.log("========================================");
@@ -135,7 +149,10 @@ app.post("/api/compare", async (req, res) => {
 
     const result = await runAgentOrchestrator(
       query.trim(),
-      products
+      products,
+      wantsStream
+        ? (event) => sendEvent({ type: "activity", event })
+        : undefined
     );
 
     console.log("========================================");
@@ -144,6 +161,11 @@ app.post("/api/compare", async (req, res) => {
     console.log("Revisions:", result.revisions);
     console.log("Duration:", result.duration, "ms");
     console.log("========================================\n");
+
+    if (wantsStream) {
+      sendEvent({ type: "result", result });
+      return res.end();
+    }
 
     res.json(result);
 
@@ -155,9 +177,22 @@ app.post("/api/compare", async (req, res) => {
       error.message?.includes("429") ||
       error.message?.includes("RESOURCE_EXHAUSTED")
     ) {
-      return res.status(429).json({
+      const payload = {
         error: "The AI service has reached its usage limit. Please try again later.",
+      };
+      if (wantsStream) {
+        sendEvent({ type: "error", ...payload });
+        return res.end();
+      }
+      return res.status(429).json(payload);
+    }
+
+    if (wantsStream) {
+      sendEvent({
+        type: "error",
+        error: "The AI agents could not complete the comparison. Please try again.",
       });
+      return res.end();
     }
 
     res.status(502).json({
