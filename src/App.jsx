@@ -16,7 +16,8 @@ export default function App() {
   const [deals, setDeals] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState([]);
+  const [savedProducts, setSavedProducts] = useState([]);
+  const [activeTab, setActiveTab] = useState("results");
   const [sortByPrice, setSortByPrice] = useState(false);
 
   const [aiComparison, setAiComparison] = useState(null);
@@ -32,6 +33,7 @@ export default function App() {
     }
 
     setLoading(true);
+    setActiveTab("results");
     setError("");
     setAiError("");
     setAiComparison(null);
@@ -149,33 +151,22 @@ export default function App() {
     return product.image || "";
   }
 
-  function getProductId(product, index) {
-    return `${getTitle(product)}-${getStore(product)}-${index}`;
+  function getProductId(product) {
+    return JSON.stringify([
+      getStore(product),
+      product.link || getTitle(product),
+      getPrice(product),
+    ]);
   }
 
-  function toggleSaved(id) {
-    setSaved((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id]
+  function toggleSaved(product) {
+    const productId = getProductId(product);
+
+    setSavedProducts((previous) =>
+      previous.some((item) => getProductId(item) === productId)
+        ? previous.filter((item) => getProductId(item) !== productId)
+        : [...previous, product]
     );
-  }
-
-  function showSavedDeals() {
-    const savedProducts = deals.filter((product, index) =>
-      saved.includes(getProductId(product, index))
-    );
-
-    if (savedProducts.length === 0) {
-      setError("No saved products are available in the current results.");
-      return;
-    }
-
-    setDeals(savedProducts);
-    setSortByPrice(false);
-    setAiComparison(null);
-    setAiError("");
-    setError("");
   }
 
   const pricedDeals = deals.filter(
@@ -192,7 +183,8 @@ export default function App() {
       ? Math.max(...pricedDeals.map(getNumericPrice))
       : null;
 
-  const displayedDeals = [...deals].sort((a, b) => {
+  const visibleDeals = activeTab === "saved" ? savedProducts : deals;
+  const displayedDeals = [...visibleDeals].sort((a, b) => {
     if (!sortByPrice) return 0;
 
     const priceA = getNumericPrice(a);
@@ -212,10 +204,24 @@ export default function App() {
           Deals<span className="brand-accent">Today</span>
         </a>
 
-        <button className="saved-nav" onClick={showSavedDeals}>
-          <Heart size={17} />
-          Saved ({saved.length})
-        </button>
+        <nav className="view-switch" aria-label="Product views">
+          <button
+            className={`view-nav ${activeTab === "results" ? "active" : ""}`}
+            onClick={() => setActiveTab("results")}
+            aria-pressed={activeTab === "results"}
+          >
+            <Search size={17} />
+            Search results
+          </button>
+          <button
+            className={`view-nav ${activeTab === "saved" ? "active" : ""}`}
+            onClick={() => setActiveTab("saved")}
+            aria-pressed={activeTab === "saved"}
+          >
+            <Heart size={17} />
+            Saved ({savedProducts.length})
+          </button>
+        </nav>
       </header>
 
       <main>
@@ -287,9 +293,19 @@ export default function App() {
         <section className="deals-section">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">SEARCH RESULTS</div>
-              <h2>Products worth a look</h2>
-              <p>Listings and prices returned by Google Shopping.</p>
+              <div className="eyebrow">
+                {activeTab === "saved" ? "SAVED PRODUCTS" : "SEARCH RESULTS"}
+              </div>
+              <h2>
+                {activeTab === "saved"
+                  ? "Your saved products"
+                  : "Products worth a look"}
+              </h2>
+              <p>
+                {activeTab === "saved"
+                  ? "Your saved products stay here while you browse other searches."
+                  : "Listings and prices returned by Google Shopping."}
+              </p>
             </div>
 
             <Sparkles size={25} />
@@ -316,17 +332,23 @@ export default function App() {
             </div>
           )}
 
-          {!loading && !error && deals.length === 0 && (
+          {!loading && !error && visibleDeals.length === 0 && (
             <div className="empty-state">
               <span>🛍️</span>
-              <h3>What are you looking for?</h3>
+              <h3>
+                {activeTab === "saved"
+                  ? "No saved products yet"
+                  : "What are you looking for?"}
+              </h3>
               <p>
-                Search for a product above to compare available listings.
+                {activeTab === "saved"
+                  ? "Tap the heart on any product to keep it here."
+                  : "Search for a product above to compare available listings."}
               </p>
             </div>
           )}
 
-          {!loading && deals.length > 0 && (
+          {activeTab === "results" && !loading && deals.length > 0 && (
             <div className="comparison-panel">
               <div className="comparison-title">
                 <div>
@@ -395,7 +417,7 @@ export default function App() {
             </div>
           )}
 
-          {aiLoading && (
+          {activeTab === "results" && aiLoading && (
             <div className="comparison-panel">
               <p className="status-message">
                 <RefreshCw size={16} />
@@ -404,14 +426,14 @@ export default function App() {
             </div>
           )}
 
-          {aiError && (
+          {activeTab === "results" && aiError && (
             <div className="error-message">
               <h3>AI comparison unavailable</h3>
               <p>{aiError}</p>
             </div>
           )}
 
-          {aiComparison && (
+          {activeTab === "results" && aiComparison && (
             <section className="comparison-panel">
               <div className="comparison-title">
                 <div>
@@ -482,13 +504,13 @@ export default function App() {
 
           <div className="product-grid">
             {displayedDeals.map((product) => {
-              const originalIndex = deals.indexOf(product);
-              const id = getProductId(product, originalIndex);
+              const id = getProductId(product);
               const link = getLink(product);
               const image = getImage(product);
               const numericPrice = getNumericPrice(product);
 
               const isCheapest =
+                activeTab === "results" &&
                 numericPrice !== null &&
                 numericPrice === cheapestPrice;
 
@@ -516,16 +538,22 @@ export default function App() {
                     <button
                       className="heart-button"
                       aria-label={
-                        saved.includes(id)
+                        savedProducts.some(
+                          (item) => getProductId(item) === id
+                        )
                           ? "Unsave product"
                           : "Save product"
                       }
-                      onClick={() => toggleSaved(id)}
+                      onClick={() => toggleSaved(product)}
                     >
                       <Heart
                         size={19}
                         fill={
-                          saved.includes(id) ? "currentColor" : "none"
+                          savedProducts.some(
+                            (item) => getProductId(item) === id
+                          )
+                            ? "currentColor"
+                            : "none"
                         }
                       />
                     </button>

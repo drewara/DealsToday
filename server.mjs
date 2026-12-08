@@ -3,6 +3,11 @@ import express from "express";
 import cors from "cors";
 import "dotenv/config";
 import { GoogleGenAI } from "@google/genai";
+import {
+  getNumericPrice,
+  isWithinPriceLimit,
+  parsePriceLimit,
+} from "./productPricing.mjs";
 
 const app = express();
 const PORT = 3001;
@@ -51,7 +56,22 @@ app.get("/api/search", async (req, res) => {
       });
     }
 
-    const products = (data.shopping_results || []).map((item) => ({
+    const priceLimit = parsePriceLimit(query);
+    const shoppingResults = Array.isArray(data.shopping_results)
+      ? data.shopping_results
+      : [];
+    const filteredResults = priceLimit
+      ? shoppingResults.filter((item) => {
+          const price =
+            typeof item.extracted_price === "number"
+              ? item.extracted_price
+              : getNumericPrice(item.price);
+
+          return isWithinPriceLimit(price, priceLimit);
+        })
+      : shoppingResults;
+
+    const products = filteredResults.map((item) => ({
       title: item.title || "Product",
       price: item.price || "Price unavailable",
       store: item.source || "Retailer",
