@@ -4,8 +4,7 @@ import cors from "cors";
 import "dotenv/config";
 import { GoogleGenAI } from "@google/genai";
 import {
-  getNumericPrice,
-  isWithinPriceLimit,
+  isProductWithinPriceLimit,
   parsePriceLimit,
 } from "./productPricing.mjs";
 
@@ -61,14 +60,9 @@ app.get("/api/search", async (req, res) => {
       ? data.shopping_results
       : [];
     const filteredResults = priceLimit
-      ? shoppingResults.filter((item) => {
-          const price =
-            typeof item.extracted_price === "number"
-              ? item.extracted_price
-              : getNumericPrice(item.price);
-
-          return isWithinPriceLimit(price, priceLimit);
-        })
+      ? shoppingResults.filter((item) =>
+          isProductWithinPriceLimit(item, priceLimit)
+        )
       : shoppingResults;
 
     const products = filteredResults.map((item) => ({
@@ -76,7 +70,12 @@ app.get("/api/search", async (req, res) => {
       price: item.price || "Price unavailable",
       store: item.source || "Retailer",
       link: item.product_link || item.link || "",
-      image: item.thumbnail || "",
+      image:
+        item.thumbnail ||
+        item.serpapi_thumbnail ||
+        item.image ||
+        item.thumbnails?.[0] ||
+        "",
       rating: item.rating ?? null,
       reviews: item.reviews ?? null,
     }));

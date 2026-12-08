@@ -8,7 +8,12 @@ import {
   RefreshCw,
   ArrowUpDown,
   Trophy,
+  Tag,
 } from "lucide-react";
+import {
+  isProductWithinPriceLimit,
+  parsePriceLimit,
+} from "../productPricing.mjs";
 import "./styles.css";
 
 export default function App() {
@@ -51,7 +56,9 @@ export default function App() {
       }
 
       const results = Array.isArray(data.products)
-        ? data.products
+        ? data.products.filter((product) =>
+            isProductWithinPriceLimit(product, parsePriceLimit(search))
+          )
         : [];
 
       setDeals(results);
@@ -200,7 +207,9 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <a className="brand" href="#">
-          <span className="brand-mark">✳</span>
+          <span className="brand-mark" aria-hidden="true">
+            <Tag size={17} strokeWidth={2.4} />
+          </span>
           Deals<span className="brand-accent">Today</span>
         </a>
 
@@ -521,6 +530,9 @@ export default function App() {
                       <img
                         src={image}
                         alt={getTitle(product)}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
                         onError={(event) => {
                           event.currentTarget.style.display = "none";
                         }}

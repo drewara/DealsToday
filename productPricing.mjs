@@ -26,10 +26,29 @@ export function getNumericPrice(price) {
   return Number.isFinite(amount) ? amount : null;
 }
 
+export function getNumericPrices(price) {
+  return [...String(price ?? "").matchAll(/\d[\d,]*(?:\.\d{1,2})?/g)]
+    .map((match) => Number(match[0].replace(/,/g, "")))
+    .filter(Number.isFinite);
+}
+
 export function isWithinPriceLimit(price, limit) {
   if (price === null || !Number.isFinite(price)) return false;
 
   return limit.inclusive
     ? price <= limit.amount
     : price < limit.amount;
+}
+
+export function isProductWithinPriceLimit(product, limit) {
+  if (!limit || !product) return true;
+
+  if (typeof product.extracted_price === "number") {
+    return isWithinPriceLimit(product.extracted_price, limit);
+  }
+
+  const prices = getNumericPrices(product.price);
+  return prices.length > 0 && prices.every((price) =>
+    isWithinPriceLimit(price, limit)
+  );
 }
