@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Search,
   Heart,
@@ -28,6 +28,20 @@ export default function App() {
   const [aiComparison, setAiComparison] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
+  const [liveProcessingMs, setLiveProcessingMs] = useState(0);
+  const processingStartedAt = useRef(null);
+
+  useEffect(() => {
+    if (!aiLoading) return undefined;
+
+    const timer = window.setInterval(() => {
+      if (processingStartedAt.current !== null) {
+        setLiveProcessingMs(performance.now() - processingStartedAt.current);
+      }
+    }, 100);
+
+    return () => window.clearInterval(timer);
+  }, [aiLoading]);
 
   async function searchDeals(searchText = query) {
     const search = searchText.trim();
@@ -90,6 +104,8 @@ export default function App() {
     setAiLoading(true);
     setAiError("");
     setAiComparison(null);
+    processingStartedAt.current = performance.now();
+    setLiveProcessingMs(0);
 
     try {
       const response = await fetch(
@@ -122,6 +138,10 @@ export default function App() {
           : err.message || "Could not compare products."
       );
     } finally {
+      if (processingStartedAt.current !== null) {
+        setLiveProcessingMs(performance.now() - processingStartedAt.current);
+      }
+      processingStartedAt.current = null;
       setAiLoading(false);
     }
   }
@@ -428,6 +448,14 @@ export default function App() {
 
           {activeTab === "results" && aiLoading && (
             <div className="comparison-panel">
+              <div className="live-processing" aria-live="polite">
+                <span className="live-processing-dot" />
+                <div>
+                  <strong>Agents are working</strong>
+                  <span>Live processing time</span>
+                </div>
+                <b>{(liveProcessingMs / 1000).toFixed(1)}s</b>
+              </div>
               <p className="status-message">
                 <RefreshCw size={16} />
                 AI is checking matching products and comparing prices...
