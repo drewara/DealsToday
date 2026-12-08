@@ -12,14 +12,25 @@ export async function generateAIResponse(prompt) {
     throw new Error("GEMINI_API_KEY is missing from your .env file.");
   }
 
-  const response = await ai.models.generateContent({
-    model: "gemini-flash-latest",
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      temperature: 0.2,
-    },
-  });
+  const abortSignal = AbortSignal.timeout(30_000);
+  let response;
+
+  try {
+    response = await ai.models.generateContent({
+      model: "gemini-flash-latest",
+      contents: prompt,
+      config: {
+        abortSignal,
+        responseMimeType: "application/json",
+        temperature: 0.2,
+      },
+    });
+  } catch (error) {
+    if (abortSignal.aborted) {
+      throw abortSignal.reason;
+    }
+    throw error;
+  }
 
   if (!response.text) {
     throw new Error("The AI returned an empty response.");

@@ -128,7 +128,7 @@ app.post("/api/compare", async (req, res) => {
   }
 
   const sendEvent = (payload) => {
-    if (wantsStream && !res.writableEnded) {
+    if (wantsStream && !res.destroyed && !res.writableEnded) {
       res.write(`data: ${JSON.stringify(payload)}\n\n`);
     }
   };
@@ -139,6 +139,10 @@ app.post("/api/compare", async (req, res) => {
       res.setHeader("Cache-Control", "no-cache, no-transform");
       res.setHeader("Connection", "keep-alive");
       res.flushHeaders?.();
+
+      // Keep idle proxies from closing the stream between agent updates.
+      const heartbeat = setInterval(() => res.write(": keep-alive\n\n"), 10_000);
+      res.once("close", () => clearInterval(heartbeat));
     }
 
     console.log("\n========================================");
@@ -171,6 +175,15 @@ app.post("/api/compare", async (req, res) => {
 
   } catch (error) {
     console.error("Multi-agent error:", error.message);
+
+    if (error.name === "TimeoutError") {
+      const payload = { error: "An AI agent took too long to respond. Please try again." };
+      if (wantsStream) {
+        sendEvent({ type: "error", ...payload });
+        return res.end();
+      }
+      return res.status(504).json(payload);
+    }
 
     if (
       error.status === 429 ||

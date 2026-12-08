@@ -119,11 +119,15 @@ export default function App() {
     setCurrentAgent("Orchestrator");
     setCurrentAgentMessage("Starting the multi-agent workflow.");
 
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 180_000);
+
     try {
       const response = await fetch(
         `${import.meta.env.VITE_API_BASE_URL}/api/compare?stream=true`,
         {
           method: "POST",
+          signal: controller.signal,
           headers: {
             "Content-Type": "application/json",
           },
@@ -135,11 +139,11 @@ export default function App() {
       );
 
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || "AI comparison failed.");
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || `AI comparison failed (HTTP ${response.status}).`);
       }
 
-      if (!response.body) {
+      if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
         throw new Error("The AI comparison stream was unavailable.");
       }
 
@@ -149,7 +153,11 @@ export default function App() {
 
       while (true) {
         const { value, done } = await reader.read();
-        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        if (done) {
+          throw new Error("The AI comparison ended before a result arrived. Please try again.");
+        }
+
+        buffer += decoder.decode(value, { stream: true });
 
         const events = buffer.split("\n\n");
         buffer = events.pop() || "";
@@ -168,22 +176,25 @@ export default function App() {
             setCurrentAgentMessage(event.event.message);
           } else if (event.type === "result") {
             setAiComparison(event.result);
+            return;
           } else if (event.type === "error") {
             throw new Error(event.error || "AI comparison failed.");
           }
         }
-
-        if (done) break;
       }
     } catch (err) {
       console.error("AI comparison error:", err);
 
       setAiError(
-        err instanceof TypeError
-          ? "Could not connect to the backend. Make sure node server.mjs is running."
+        err.name === "AbortError"
+          ? "The AI comparison timed out. Please try again."
+          : err instanceof TypeError
+          ? "The connection to the AI comparison server was interrupted. Please try again."
           : err.message || "Could not compare products."
       );
     } finally {
+      window.clearTimeout(timeout);
+      controller.abort();
       if (processingStartedAt.current !== null) {
         const elapsed = performance.now() - processingStartedAt.current;
         setLiveProcessingMs(elapsed);
