@@ -9,6 +9,10 @@ import {
   ArrowUpDown,
   Trophy,
   Tag,
+  Bot,
+  SearchCheck,
+  Scale,
+  ShieldCheck,
 } from "lucide-react";
 import {
   isProductWithinPriceLimit,
@@ -272,6 +276,37 @@ export default function App() {
       ? Number(aiComparison.duration)
       : completedProcessingMs || liveProcessingMs;
 
+  const agents = [
+    {
+      name: "Orchestrator",
+      role: "Workflow coordinator",
+      description:
+        "Coordinates the full comparison workflow, passes findings between agents, tracks progress, and requests one revision when recommendations need another review.",
+      icon: Bot,
+    },
+    {
+      name: "Research Agent",
+      role: "Product researcher",
+      description:
+        "Reviews returned listings, filters out unrelated products and accessories, respects the search and budget, and selects the relevant products for comparison.",
+      icon: SearchCheck,
+    },
+    {
+      name: "Comparison Agent",
+      role: "Deal matcher",
+      description:
+        "Groups listings for the same product, keeps important model and size differences separate, and identifies the lowest readable price in each group.",
+      icon: Scale,
+    },
+    {
+      name: "Critic Agent",
+      role: "Recommendation reviewer",
+      description:
+        "Independently checks the recommendations for budget compliance, accurate matching, unsupported claims, and cheaper offers before approving the results.",
+      icon: ShieldCheck,
+    },
+  ];
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -298,6 +333,14 @@ export default function App() {
           >
             <Heart size={17} />
             Saved ({savedProducts.length})
+          </button>
+          <button
+            className={`view-nav ${activeTab === "agents" ? "active" : ""}`}
+            onClick={() => setActiveTab("agents")}
+            aria-pressed={activeTab === "agents"}
+          >
+            <Bot size={17} />
+            Agents
           </button>
         </nav>
       </header>
@@ -372,22 +415,47 @@ export default function App() {
           <div className="section-heading">
             <div>
               <div className="eyebrow">
-                {activeTab === "saved" ? "SAVED PRODUCTS" : "SEARCH RESULTS"}
+                {activeTab === "saved"
+                  ? "SAVED PRODUCTS"
+                  : activeTab === "agents"
+                    ? "DEALSTODAY AGENTS"
+                    : "SEARCH RESULTS"}
               </div>
               <h2>
                 {activeTab === "saved"
                   ? "Your saved products"
-                  : "Products worth a look"}
+                  : activeTab === "agents"
+                    ? "Meet the agents"
+                    : "Products worth a look"}
               </h2>
               <p>
                 {activeTab === "saved"
                   ? "Your saved products stay here while you browse other searches."
-                  : "Listings and prices returned by Google Shopping."}
+                  : activeTab === "agents"
+                    ? "A four-step team that researches, compares, and reviews every AI recommendation."
+                    : "Listings and prices returned by Google Shopping."}
               </p>
             </div>
 
-            <Sparkles size={25} />
+            {activeTab === "agents" ? <Bot size={25} /> : <Sparkles size={25} />}
           </div>
+
+          {activeTab === "agents" ? (
+            <div className="agent-directory">
+              {agents.map(({ name, role, description, icon: AgentIcon }, index) => (
+                <article className="agent-card" key={name}>
+                  <div className="agent-card-topline">
+                    <span className="agent-number">0{index + 1}</span>
+                    <AgentIcon size={24} />
+                  </div>
+                  <div className="eyebrow">{role}</div>
+                  <h3>{name}</h3>
+                  <p>{description}</p>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <>
 
           {loading && (
             <p className="status-message">
@@ -743,6 +811,8 @@ export default function App() {
               );
             })}
           </div>
+            </>
+          )}
         </section>
       </main>
     </div>
